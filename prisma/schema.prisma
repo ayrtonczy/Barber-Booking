@@ -1,0 +1,211 @@
+// Multi-tenant barber booking schema.
+//
+// Tenancy: one database, one schema. Every tenant-owned table has `shopId`.
+// Each tenant table exposes @@unique([shopId, id]) so that child tables can use
+// composite foreign keys (shopId, parentId). The database therefore rejects any
+// row that links records from two different shops.
+//
+// Extra rules Prisma can't express (CHECK constraints, the no-double-booking
+// triggers on Appointment) are hand-written in the init migration under
+// prisma/migrations/. SQLite caveat: when a later migration alters one of these
+// tables, Prisma rebuilds the table and drops those CHECKs and triggers.
+// Re-add them in that migration's SQL.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum AppointmentStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  NO_SHOW
+}
+
+model Shop {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  name      String
+  /// IANA timezone name, e.g. "America/New_York". All minute-of-day values
+  /// in ShopHours and BarberSchedule are local to this timezone.
+  timezone  String
+  /// ISO 4217 currency code for every priceCents value in this shop.
+  currency  String   @default("USD")
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  hours          ShopHours[]
+  barbers        Barber[]
+  schedules      BarberSchedule[]
+  timeOff        BarberTimeOff[]
+  services       Service[]
+  barberServices BarberService[]
+  customers      Customer[]
+  appointments   Appointment[]
+}
+
+/// Weekly business hours. Several rows per day are allowed (split shifts).
+/// A day with no rows means the shop is closed that day.
+model ShopHours {
+  id          String   @id @default(cuid())
+  shopId      String
+  /// 0 = Sunday ... 6 = Saturday
+  dayOfWeek   Int
+  /// Minutes since local midnight, e.g. 9:00 = 540
+  openMinute  Int
+  closeMinute Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  shop Shop @relation(fields: [shopId], references: [id], onDelete: Cascade)
+
+  @@index([shopId, dayOfWeek])
+}
+
+model Barber {
+  id        String   @id @default(cuid())
+  shopId    String
+  name      String
+  bio       String?
+  avatarUrl String?
+  /// Deactivate instead of deleting a barber with appointment history.
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shop         Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  schedules    BarberSchedule[]
+  timeOff      BarberTimeOff[]
+  services     BarberService[]
+  appointments Appointment[]
+
+  @@unique([shopId, id])
+}
+
+/// A barber's weekly working schedule. Same shape as ShopHours.
+model BarberSchedule {
+  id          String   @id @default(cuid())
+  shopId      String
+  barberId    String
+  /// 0 = Sunday ... 6 = Saturday
+  dayOfWeek   Int
+  /// Minutes since local midnight
+  startMinute Int
+  endMinute   Int
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  barber Barber @relation(fields: [shopId, barberId], references: [shopId, id], onDelete: Cascade)
+
+  @@index([barberId, dayOfWeek])
+}
+
+/// One-off absences (vacation, sick day) that override the weekly schedule.
+model BarberTimeOff {
+  id        String   @id @default(cuid())
+  shopId    String
+  barberId  String
+  startsAt  DateTime
+  endsAt    DateTime
+  reason    String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shop   Shop   @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  barber Barber @relation(fields: [shopId, barberId], references: [shopId, id], onDelete: Cascade)
+
+  @@index([barberId, startsAt])
+}
+
+model Service {
+  id              String   @id @default(cuid())
+  shopId          String
+  name            String
+  description     String?
+  durationMinutes Int
+  /// Price in the smallest currency unit (cents). Currency is on Shop.
+  priceCents      Int
+  /// Deactivate instead of deleting a service with appointment history.
+  isActive        Boolean  @default(true)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  shop         Shop            @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  barbers      BarberService[]
+  appointments Appointment[]
+
+  @@unique([shopId, id])
+}
+
+/// Which barbers offer which services.
+model BarberService {
+  shopId    String
+  barberId  String
+  serviceId String
+  createdAt DateTime @default(now())
+
+  shop    Shop    @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  barber  Barber  @relation(fields: [shopId, barberId], references: [shopId, id], onDelete: Cascade)
+  service Service @relation(fields: [shopId, serviceId], references: [shopId, id], onDelete: Cascade)
+
+  @@id([barberId, serviceId])
+  @@index([serviceId])
+}
+
+/// Customers belong to one shop. The same person at two shops is two rows.
+model Customer {
+  id        String   @id @default(cuid())
+  shopId    String
+  name      String
+  email     String?
+  phone     String?
+  notes     String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  shop         Shop          @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  appointments Appointment[]
+
+  @@unique([shopId, id])
+  @@unique([shopId, email])
+  @@unique([shopId, phone])
+}
+
+model Appointment {
+  id              String            @id @default(cuid())
+  shopId          String
+  barberId        String
+  serviceId       String
+  customerId      String
+  /// Stored in UTC
+  startTime       DateTime         
+  endTime         DateTime         
+  status          AppointmentStatus @default(PENDING)
+  /// Copied from Service at booking time, so later price changes
+  /// don't rewrite past appointments.
+  priceCents      Int
+  durationMinutes Int
+  notes           String?
+  cancelledAt     DateTime?        
+  createdAt       DateTime          @default(now())
+  updatedAt       DateTime          @updatedAt
+
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  // NoAction (checked at end of statement): deleting a barber, service or
+  // customer that has appointments fails, but deleting the whole Shop still
+  // cascades cleanly. Deactivate barbers/services instead of deleting.
+  barber   Barber   @relation(fields: [shopId, barberId], references: [shopId, id], onDelete: NoAction)
+  service  Service  @relation(fields: [shopId, serviceId], references: [shopId, id], onDelete: NoAction)
+  customer Customer @relation(fields: [shopId, customerId], references: [shopId, id], onDelete: NoAction)
+
+  @@index([shopId, startTime])
+  @@index([barberId, startTime])
+  @@index([customerId])
+}

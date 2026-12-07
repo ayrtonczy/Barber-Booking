@@ -11,7 +11,8 @@
     "db:migrate": "prisma migrate dev",
     "db:deploy": "prisma migrate deploy",
     "db:seed": "prisma db seed",
-    "db:studio": "prisma studio"
+    "db:studio": "prisma studio",
+    "shop:password": "tsx scripts/set-owner-password.ts"
   },
   "dependencies": {
     "@libsql/client": "^0.17.4",

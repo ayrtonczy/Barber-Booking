@@ -92,3 +92,37 @@ export function dateChipLabels(date: string) {
 export function formatPrice(cents: number, currency: string): string {
   return new Intl.NumberFormat("en-US", { style: "currency", currency }).format(cents / 100);
 }
+
+/** "HH:MM" (24h) -> minutes since midnight, or null. "24:00" is allowed as end of day. */
+export function parseTimeOfDay(value: string): number | null {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(value.trim());
+  if (!m) return null;
+  const minutes = Number(m[1]) * 60 + Number(m[2]);
+  return Number(m[2]) < 60 && minutes <= 24 * 60 ? minutes : null;
+}
+
+/** Minutes since midnight -> "HH:MM" for <input type="time">. */
+export function toTimeInput(minutes: number): string {
+  return `${String(Math.floor(minutes / 60)).padStart(2, "0")}:${String(minutes % 60).padStart(2, "0")}`;
+}
+
+/** Minutes since midnight -> "9:30 AM". */
+export function formatMinutes(minutes: number): string {
+  const h = Math.floor(minutes / 60) % 24;
+  const m = minutes % 60;
+  return `${h % 12 || 12}:${String(m).padStart(2, "0")} ${h < 12 ? "AM" : "PM"}`;
+}
+
+/** Minutes from local midnight of `date` to instant `at` (can be <0 or >1440). */
+export function minutesIntoDay(at: Date, date: string, timeZone: string): number {
+  return Math.round((at.getTime() - zonedTimeToUtc(date, 0, timeZone).getTime()) / 60_000);
+}
+
+export function formatLongDate(date: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    timeZone: "UTC",
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(new Date(`${date}T00:00:00Z`));
+}

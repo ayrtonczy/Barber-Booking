@@ -29,16 +29,20 @@ enum AppointmentStatus {
 }
 
 model Shop {
-  id        String   @id @default(cuid())
-  slug      String   @unique
-  name      String
+  id                String   @id @default(cuid())
+  slug              String   @unique
+  name              String
   /// IANA timezone name, e.g. "America/New_York". All minute-of-day values
   /// in ShopHours and BarberSchedule are local to this timezone.
-  timezone  String
+  timezone          String
   /// ISO 4217 currency code for every priceCents value in this shop.
-  currency  String   @default("USD")
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  currency          String   @default("USD")
+  /// scrypt hash of the owner's dashboard password (see src/lib/password.ts).
+  /// Null = owner dashboard disabled. Set with `npm run shop:password`.
+  /// Interim until real User/Membership accounts exist.
+  ownerPasswordHash String?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
 
   hours          ShopHours[]
   barbers        Barber[]
@@ -185,15 +189,15 @@ model Appointment {
   serviceId       String
   customerId      String
   /// Stored in UTC
-  startTime       DateTime         
-  endTime         DateTime         
+  startTime       DateTime
+  endTime         DateTime
   status          AppointmentStatus @default(PENDING)
   /// Copied from Service at booking time, so later price changes
   /// don't rewrite past appointments.
   priceCents      Int
   durationMinutes Int
   notes           String?
-  cancelledAt     DateTime?        
+  cancelledAt     DateTime?
   createdAt       DateTime          @default(now())
   updatedAt       DateTime          @updatedAt
 

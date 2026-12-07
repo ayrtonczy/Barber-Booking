@@ -1,6 +1,9 @@
 import "dotenv/config";
 import { PrismaLibSql } from "@prisma/adapter-libsql";
 import { PrismaClient } from "../src/generated/prisma/client";
+import { hashPassword } from "../src/lib/password";
+
+const DEMO_OWNER_PASSWORD = "demo-owner";
 
 const prisma = new PrismaClient({
   adapter: new PrismaLibSql({ url: process.env.DATABASE_URL! }),
@@ -20,6 +23,8 @@ async function main() {
       name: "Demo Barbers",
       timezone: "America/New_York",
       currency: "USD",
+      // Local development only. Change with: npm run shop:password -- demo <new password>
+      ownerPasswordHash: await hashPassword(DEMO_OWNER_PASSWORD),
       hours: {
         create: [
           ...WEEKDAYS.map((d) => ({ dayOfWeek: d, openMinute: h(9), closeMinute: h(19) })),
@@ -88,6 +93,7 @@ async function main() {
   });
 
   console.log(`Seeded shop "${shop.slug}" (${shop.id})`);
+  console.log(`Owner dashboard: /${shop.slug}/admin (password: ${DEMO_OWNER_PASSWORD})`);
 }
 
 main()

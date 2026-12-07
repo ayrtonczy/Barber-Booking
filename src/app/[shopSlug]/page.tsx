@@ -1,6 +1,5 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { connection } from "next/server";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { BOOKING_WINDOW_DAYS, bookingWindow } from "@/lib/availability";
@@ -24,9 +23,6 @@ export default function ShopBookingPage({ params }: PageProps<"/[shopSlug]">) {
 
 async function ShopBooking({ params }: { params: PageProps<"/[shopSlug]">["params"] }) {
   const { shopSlug } = await params;
-  // Render at request time: services and "today" (for the date list) must be
-  // current. Next doesn't see the SQLite query as request-time IO by itself.
-  await connection();
 
   const shop = await prisma.shop.findUnique({
     where: { slug: shopSlug },

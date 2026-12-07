@@ -3,7 +3,10 @@ import { io } from "next/cache";
 import { PrismaClient } from "@/generated/prisma/client";
 
 function createClient() {
-  const adapter = new PrismaLibSql({ url: process.env.DATABASE_URL! });
+  const adapter = new PrismaLibSql({
+    url: process.env.DATABASE_URL!,
+    authToken: process.env.DATABASE_AUTH_TOKEN,
+  });
   return new PrismaClient({ adapter }).$extends({
     query: {
       // With cacheComponents, Next refuses `new Date()` while prerendering.

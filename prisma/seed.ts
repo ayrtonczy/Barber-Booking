@@ -6,7 +6,10 @@ import { hashPassword } from "../src/lib/password";
 const DEMO_OWNER_PASSWORD = "demo-owner";
 
 const prisma = new PrismaClient({
-  adapter: new PrismaLibSql({ url: process.env.DATABASE_URL! }),
+  adapter: new PrismaLibSql({
+    url: process.env.DATABASE_URL!,
+    authToken: process.env.DATABASE_AUTH_TOKEN,
+  }),
 });
 
 const h = (hour: number, minute = 0) => hour * 60 + minute; // minute-of-day

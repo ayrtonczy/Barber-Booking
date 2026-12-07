@@ -14,7 +14,10 @@ async function main() {
     console.error("Password must be at least 8 characters.");
     process.exit(1);
   }
-  const prisma = new PrismaClient({ adapter: new PrismaLibSql({ url: process.env.DATABASE_URL! }) });
+  const prisma = new PrismaClient({ adapter: new PrismaLibSql({
+    url: process.env.DATABASE_URL!,
+    authToken: process.env.DATABASE_AUTH_TOKEN,
+  }) });
   try {
     const { count } = await prisma.shop.updateMany({
       where: { slug },

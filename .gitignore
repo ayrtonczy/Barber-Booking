@@ -47,3 +47,10 @@ next-env.d.ts
 # local SQLite database
 *.db
 *.db-journal
+
+# AI coding-assistant files (kept locally, not part of the website)
+/.agents/
+/.claude/
+/.windsurf/
+/skills-lock.json
+/AGENTS.md
